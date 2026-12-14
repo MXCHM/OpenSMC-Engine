@@ -1,0 +1,27 @@
+//@version=6
+indicator("OpenSMC companion preview", overlay=true)
+n = input.int(2, "Pivot window", minval=1)
+ph = ta.pivothigh(high,n,n)
+pl = ta.pivotlow(low,n,n)
+var float h = na
+var float l = na
+var int bias = 0
+bool up = false
+bool down = false
+if barstate.isconfirmed
+    if not na(ph)
+        h := ph
+    if not na(pl)
+        l := pl
+    up := not na(h) and close > h
+    down := not na(l) and close < l
+    if up and not down
+        label.new(bar_index,high,bias == -1 ? "CHoCH" : bias == 1 ? "BOS" : "INITIAL")
+        h := na
+        bias := 1
+    if down and not up
+        label.new(bar_index,low,bias == 1 ? "CHoCH" : bias == -1 ? "BOS" : "INITIAL",style=label.style_label_up)
+        l := na
+        bias := -1
+plotshape(barstate.isconfirmed and low > high[2],title="Bullish FVG",style=shape.circle,location=location.belowbar,color=color.green,size=size.tiny)
+plotshape(barstate.isconfirmed and high < low[2],title="Bearish FVG",style=shape.circle,location=location.abovebar,color=color.red,size=size.tiny)
