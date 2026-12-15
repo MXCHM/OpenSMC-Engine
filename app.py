@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from dataclasses import asdict, is_dataclass
 from opensmc import __version__
+from opensmc.performance import performance
 from opensmc.plan_status import plan_status
 from opensmc.chart import market_chart
 from opensmc.market import fetch_candles
@@ -92,7 +93,14 @@ def analysis_panel():
                 trades=frame(replay_plans(rows,plans))
                 st.dataframe(trades)
                 if not trades.empty:
-                    st.metric("Positive trades",f"{(trades['net_return']>0).mean():.1%}")
+                    stats=performance(trades.to_dict("records"))
+                    cols=st.columns(4)
+                    cols[0].metric("Win Rate",f"{stats['win_rate']:.1%}")
+                    cols[1].metric("Profit Factor",f"{stats['profit_factor']:.2f}" if stats["profit_factor"] is not None else "N/A")
+                    cols[2].metric("Доходность",f"{stats['total_return']:.2%}")
+                    cols[3].metric("Макс. просадка",f"{stats['max_drawdown']:.2%}")
+                    st.caption("Модель: 100% капитала на сделку, без плеча; не учитывает расчётный размер позиции.")
+                    st.line_chart(stats["equity_curve"])
         except Exception as exc:
             st.error(str(exc))
 
