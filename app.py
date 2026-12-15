@@ -4,6 +4,8 @@ from dataclasses import asdict, is_dataclass
 from opensmc.market import fetch_candles
 from opensmc.engine import analyze
 from opensmc.backtest import replay
+from opensmc.setups import generate_setups
+from opensmc.replay_risk import replay_plans
 
 st.set_page_config(page_title="OpenSMC Engine",layout="wide")
 st.title("OpenSMC Engine — v0.2 preview")
@@ -21,6 +23,8 @@ with st.sidebar:
     reference=st.text_input("SMT reference / Сравнение","ETH/USDT")
     limit=st.number_input("Candles / Свечи",min_value=100,max_value=1000,value=500,step=100)
     min_score=st.slider("Replay minimum score",0,100,65)
+    equity=st.number_input("Research equity (USDT)",min_value=1.0,value=1000.0)
+    risk_pct=st.number_input("Risk (%)",min_value=0.1,max_value=5.0,value=1.0)
     run=st.button("Analyze / Анализ")
 
 def frame(items):
@@ -44,7 +48,7 @@ if run:
         st.line_chart(df.set_index("timestamp")["close"])
         if result["htf"][-1]["bias"] is None:
             st.warning("Not enough complete higher-timeframe candles for SMA. Choose a shorter period or higher base timeframe.")
-        tabs=st.tabs(["Structure","Advanced","SMT / HTF","Replay"])
+        tabs=st.tabs(["Structure","Advanced","SMT / HTF","Replay","Trade plans"])
         for tab,keys in zip(tabs[:3],[["breaks","liquidity","blocks","gaps","signals"],["features","ranges","sessions"],["smt","htf"]]):
             with tab:
                 for key in keys:
@@ -53,5 +57,14 @@ if run:
         with tabs[3]:
             st.caption("Fixed-horizon illustrative replay; score is a heuristic, not a probability.")
             st.dataframe(frame(replay(rows,result["signals"],min_score=min_score)))
+        with tabs[4]:
+            plans=generate_setups(rows,result,equity=equity,risk_pct=risk_pct,min_score=min_score)
+            st.caption("Historical candidates at signal close; not live recommendations.")
+            st.dataframe(frame(plans))
+            st.subheader("Next-open replay: final target or stop")
+            trades=frame(replay_plans(rows,plans))
+            st.dataframe(trades)
+            if not trades.empty:
+                st.metric("Positive trades",f"{(trades['net_return']>0).mean():.1%}")
     except Exception as exc:
         st.error(str(exc))
