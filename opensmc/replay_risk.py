@@ -39,6 +39,8 @@ def replay_plans(rows, plans, hold=30, fee=0.001, slippage=0.0005):
             exit_price,reason=rows[j][4],"TIME"
         fill=exit_price*(1-sign*slippage)
         net=sign*(fill-entry)-fee*(entry+fill)
-        out.append(dict(signal_index=p["index"],entry_index=i,exit_index=j,entry=entry,exit=fill,reason=reason,net_return=net/entry))
+        stop_fill=stop*(1-sign*slippage)
+        unit_risk=sign*(entry-stop_fill)+fee*(entry+stop_fill)
+        out.append(dict(risk_fraction=unit_risk/entry,signal_index=p["index"],entry_index=i,exit_index=j,entry=entry,exit=fill,reason=reason,net_return=net/entry))
         last_exit=j
     return out
