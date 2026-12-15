@@ -1,5 +1,6 @@
 """Public derivatives data; no credentials or trading operations."""
 from math import isfinite
+from .heatmap import liquidity_buckets
 
 EXCHANGES=("binance","bybit","okx","bitget","gate","hyperliquid")
 
@@ -43,6 +44,7 @@ def snapshot(exchange, symbol="BTC/USDT:USDT", depth=0.005):
                 normalized={side:[[p,q*size] for p,q,*_ in data[side]] for side in ("bids","asks")}
                 result[key]=book_imbalance(normalized,depth)
                 result[key]["timestamp"]=data.get("timestamp")
+                result[key]["buckets"]=liquidity_buckets(normalized,tick=result[key]["mid"]*0.001)
             else:
                 result[key]={k:data.get(k) for k in ("timestamp","fundingRate","fundingTimestamp","markPrice","openInterestAmount","openInterestValue")}
         except Exception as exc:
