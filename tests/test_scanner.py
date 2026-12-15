@@ -13,4 +13,7 @@ class ScannerTests(unittest.TestCase):
             return []
         r=scan(["OK","BAD"],fetch=fetch)
         self.assertEqual(r["candidates"],[])
-        self.assertEqual(r["errors"],{"BAD":"offline"})
+        self.assertEqual(r["errors"],{"OK":"No closed candles","BAD":"offline"})
+    def test_stale(self):
+        r=scan(["BTC/USDT"],fetch=lambda *args:[[0,100,100,100,100,1]],now_ms=20000000)
+        self.assertIn("Stale",r["errors"]["BTC/USDT"])
