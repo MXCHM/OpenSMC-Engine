@@ -50,3 +50,30 @@ if snapshots:
         st.warning("Illustrative isolated-margin scenarios, not observed liquidations or exchange-specific liquidation prices.")
 else:
     st.info("Select exchanges and refresh to load a snapshot.")
+
+from opensmc.market import fetch_candles
+from opensmc.basis import close_basis
+from opensmc.heatmap import candle_volume_proxy
+
+st.divider()
+st.subheader("Spot vs Perpetual / Базис")
+basis_exchange=st.selectbox("Basis exchange",["binance","bybit"])
+basis_tf=st.selectbox("Basis timeframe",["15m","1h","4h"])
+if st.button("Load basis / Загрузить базис"):
+    try:
+        spot=fetch_candles(asset+"/USDT",basis_tf,200,basis_exchange)
+        perp=fetch_candles(asset+"/USDT:USDT",basis_tf,200,basis_exchange)
+        basis=pd.DataFrame(close_basis(spot,perp))
+        if basis.empty:
+            st.warning("No matching closed candles")
+        else:
+            basis["timestamp"]=pd.to_datetime(basis["timestamp"],unit="ms",utc=True)
+            st.line_chart(basis.set_index("timestamp")["basis_pct"])
+            st.dataframe(basis)
+        st.subheader("Spot candle volume proxy")
+        st.caption("Close-location proxy, not aggressor trade delta.")
+        volume=pd.DataFrame(candle_volume_proxy(spot))
+        if not volume.empty:
+            st.bar_chart(volume.set_index("index")["delta_proxy"])
+    except Exception as exc:
+        st.error(str(exc))
