@@ -8,12 +8,16 @@ def replay_plans(rows, plans, hold=30, fee=0.001, slippage=0.0005):
         i=p["index"]+1
         if i<=last_exit or i>=len(rows):
             continue
+        if p["direction"] not in ("bullish","bearish"):
+            raise ValueError("Invalid direction")
         sign=1 if p["direction"]=="bullish" else -1
         stop,target=p["stop"],p["targets"][-1]
         opening=rows[i][1]
         if sign*(opening-stop)<=0 or sign*(target-opening)<=0:
             continue
         entry=opening*(1+sign*slippage)
+        if sign*(entry-stop)<=0 or sign*(target-entry)<=0:
+            continue
         end=min(i+hold-1,len(rows)-1)
         exit_price=None
         for j in range(i,end+1):
