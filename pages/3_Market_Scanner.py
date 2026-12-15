@@ -15,6 +15,7 @@ tf=st.selectbox("Timeframe",["15m","1h","4h","1d"],index=1)
 limit=st.slider("Top markets by quote volume",5,30,20)
 score=st.slider("Minimum score",0,100,60)
 age=st.slider("Maximum signal age (bars)",1,10,3)
+correlation_gate=st.checkbox("Фильтр корреляции BTC (30 доходностей, порог 0.7)",value=False)
 calendar=st.file_uploader("Optional event calendar JSON (UTC epoch milliseconds, impact, title)",type=["json"])
 auto=st.checkbox("Автоматическое сканирование каждые 5 минут")
 run=st.button("Scan / Сканировать")
@@ -35,7 +36,7 @@ def scanner_panel():
             st.stop()
         with st.spinner("Scanning public closed candles..."):
             symbols=discover(exchange,limit)
-            result=scan(symbols,tf,exchange,score,age)
+            result=scan(symbols,tf,exchange,score,age,correlation_gate=correlation_gate)
         new=save_candidates("~/.opensmc/signals.sqlite3",exchange,tf,result["candidates"])
         st.metric("Новые уникальные сетапы",len(new))
         if new:
