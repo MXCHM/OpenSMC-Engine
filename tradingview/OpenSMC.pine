@@ -1,27 +1,65 @@
 //@version=6
-indicator("OpenSMC companion preview", overlay=true)
+indicator("OpenSMC companion v0.5", overlay=true, max_labels_count=200, max_boxes_count=100)
 n = input.int(2, "Pivot window", minval=1)
+atrBuffer = input.float(0.25, "Stop ATR buffer", minval=0)
+showGaps = input.bool(true, "Show FVG")
+showPlans = input.bool(true, "Show risk levels")
 ph = ta.pivothigh(high,n,n)
 pl = ta.pivotlow(low,n,n)
+atr = ta.atr(14)[1]
 var float h = na
 var float l = na
+var float lastH = na
+var float lastL = na
 var int bias = 0
+var float entry = na
+var float stop = na
+var int side = 0
 bool up = false
 bool down = false
+bool sweepHigh = false
+bool sweepLow = false
 if barstate.isconfirmed
+    sweepHigh := not na(h) and high > h and close <= h
+    sweepLow := not na(l) and low < l and close >= l
     if not na(ph)
         h := ph
+        lastH := ph
     if not na(pl)
         l := pl
+        lastL := pl
     up := not na(h) and close > h
     down := not na(l) and close < l
     if up and not down
-        label.new(bar_index,high,bias == -1 ? "CHoCH" : bias == 1 ? "BOS" : "INITIAL")
+        label.new(bar_index,high,bias == -1 ? "CHoCH" : bias == 1 ? "BOS" : "INITIAL",color=color.green,textcolor=color.white)
         h := na
+        if bias != 0 and not na(lastL) and not na(atr) and lastL-atr*atrBuffer > 0 and close > lastL-atr*atrBuffer
+            entry := close
+            stop := lastL-atr*atrBuffer
+            side := 1
         bias := 1
     if down and not up
-        label.new(bar_index,low,bias == 1 ? "CHoCH" : bias == -1 ? "BOS" : "INITIAL",style=label.style_label_up)
+        label.new(bar_index,low,bias == 1 ? "CHoCH" : bias == -1 ? "BOS" : "INITIAL",style=label.style_label_up,color=color.red,textcolor=color.white)
         l := na
+        if bias != 0 and not na(lastH) and not na(atr) and close < lastH+atr*atrBuffer and close-3*(lastH+atr*atrBuffer-close)>0
+            entry := close
+            stop := lastH+atr*atrBuffer
+            side := -1
         bias := -1
-plotshape(barstate.isconfirmed and low > high[2],title="Bullish FVG",style=shape.circle,location=location.belowbar,color=color.green,size=size.tiny)
-plotshape(barstate.isconfirmed and high < low[2],title="Bearish FVG",style=shape.circle,location=location.abovebar,color=color.red,size=size.tiny)
+    if showGaps and low > high[2]
+        box.new(bar_index-2,low,bar_index,high[2],bgcolor=color.new(color.green,85),border_color=color.new(color.green,50))
+    if showGaps and high < low[2]
+        box.new(bar_index-2,low[2],bar_index,high,bgcolor=color.new(color.red,85),border_color=color.new(color.red,50))
+plot(h,"Buy-side liquidity",color=color.new(color.red,40),style=plot.style_linebr)
+plot(l,"Sell-side liquidity",color=color.new(color.green,40),style=plot.style_linebr)
+plotshape(sweepHigh,title="High sweep",style=shape.triangledown,location=location.abovebar,color=color.orange,size=size.tiny)
+plotshape(sweepLow,title="Low sweep",style=shape.triangleup,location=location.belowbar,color=color.orange,size=size.tiny)
+r = math.abs(entry-stop)
+plot(showPlans ? entry : na,"Entry",color=color.gray,style=plot.style_linebr)
+plot(showPlans ? stop : na,"SL",color=color.red,style=plot.style_linebr)
+plot(showPlans ? entry+side*r : na,"TP1",color=color.green,style=plot.style_linebr)
+plot(showPlans ? entry+side*r*2 : na,"TP2",color=color.green,style=plot.style_linebr)
+plot(showPlans ? entry+side*r*3 : na,"TP3",color=color.green,style=plot.style_linebr)
+alertcondition(up and not down,"Bullish structure break","OpenSMC bullish structure break")
+alertcondition(down and not up,"Bearish structure break","OpenSMC bearish structure break")
+alertcondition(sweepHigh or sweepLow,"Liquidity sweep","OpenSMC liquidity sweep")
