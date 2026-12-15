@@ -1,25 +1,57 @@
 import streamlit as st
 import pandas as pd
+from dataclasses import asdict, is_dataclass
 from opensmc.market import fetch_candles
 from opensmc.engine import analyze
 from opensmc.backtest import replay
 
-st.title("OpenSMC Engine — research preview")
-st.caption("Experimental analytics, not investment advice.")
-exchange = st.selectbox("Exchange",["binance","kraken","bybit"])
-symbol = st.text_input("Symbol","BTC/USDT")
-tf = st.selectbox("Timeframe",["15m","1h","4h","1d"])
-if st.button("Analyze"):
+st.set_page_config(page_title="OpenSMC Engine",layout="wide")
+st.title("OpenSMC Engine — v0.2 preview")
+st.caption("Experimental analytics / Экспериментальная аналитика. Not investment advice.")
+durations={"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
+with st.sidebar:
+    exchange=st.selectbox("Exchange / Биржа",["binance","kraken","bybit"])
+    symbol=st.text_input("Symbol / Пара","BTC/USDT")
+    tf=st.selectbox("Timeframe / Таймфрейм",list(durations))
+    higher=st.selectbox("Higher timeframe / Старший ТФ",[x for x in durations if durations[x]>=durations[tf]],index=0)
+    sma=st.number_input("HTF SMA",min_value=2,max_value=200,value=50)
+    atr=st.number_input("ATR period",min_value=1,max_value=100,value=14)
+    displacement=st.number_input("Displacement ATR multiplier",min_value=0.1,max_value=10.0,value=1.5)
+    use_smt=st.checkbox("SMT",value=True)
+    reference=st.text_input("SMT reference / Сравнение","ETH/USDT")
+    limit=st.number_input("Candles / Свечи",min_value=100,max_value=1000,value=500,step=100)
+    min_score=st.slider("Replay minimum score",0,100,65)
+    run=st.button("Analyze / Анализ")
+
+def frame(items):
+    return pd.DataFrame([asdict(x) if is_dataclass(x) else x for x in items])
+
+if run:
     try:
-        rows = fetch_candles(symbol,tf,500,exchange)
-        result = analyze(rows)
-        df = pd.DataFrame(rows,columns=["timestamp","open","high","low","close","volume"])
-        df["timestamp"] = pd.to_datetime(df["timestamp"],unit="ms",utc=True)
+        with st.spinner("Loading closed candles..."):
+            rows=fetch_candles(symbol,tf,int(limit),exchange)
+            if not rows:
+                raise ValueError("No closed candles returned")
+            ref=fetch_candles(reference,tf,int(limit),exchange) if use_smt else None
+            result=analyze(rows,reference=ref,source_ms=durations[tf],target_ms=durations[higher],
+                           sma_period=int(sma),atr_period=int(atr),displacement=float(displacement))
+        df=pd.DataFrame(rows,columns=["timestamp","open","high","low","close","volume"])
+        df["timestamp"]=pd.to_datetime(df["timestamp"],unit="ms",utc=True)
+        a,b,c=st.columns(3)
+        a.metric("Last close",rows[-1][4])
+        b.metric("HTF bias",result["htf"][-1]["bias"] or "Insufficient history")
+        c.metric("SMT events",len(result["smt"]))
         st.line_chart(df.set_index("timestamp")["close"])
-        for key in result:
-            st.subheader(key)
-            st.dataframe(pd.DataFrame(result[key]))
-        st.subheader("Illustrative historical replay")
-        st.dataframe(pd.DataFrame(replay(rows,result["signals"])))
+        if result["htf"][-1]["bias"] is None:
+            st.warning("Not enough complete higher-timeframe candles for SMA. Choose a shorter period or higher base timeframe.")
+        tabs=st.tabs(["Structure","Advanced","SMT / HTF","Replay"])
+        for tab,keys in zip(tabs[:3],[["breaks","liquidity","blocks","gaps","signals"],["features","ranges","sessions"],["smt","htf"]]):
+            with tab:
+                for key in keys:
+                    st.subheader(key)
+                    st.dataframe(frame(result[key]))
+        with tabs[3]:
+            st.caption("Fixed-horizon illustrative replay; score is a heuristic, not a probability.")
+            st.dataframe(frame(replay(rows,result["signals"],min_score=min_score)))
     except Exception as exc:
         st.error(str(exc))
