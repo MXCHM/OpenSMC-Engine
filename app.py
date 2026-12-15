@@ -9,6 +9,7 @@ from opensmc.market import fetch_candles
 from opensmc.engine import analyze
 from opensmc.backtest import replay
 from opensmc.setups import generate_setups
+from opensmc.replay_partial import replay_partial
 from opensmc.replay_risk import replay_plans
 
 st.set_page_config(page_title="OpenSMC Engine",layout="wide")
@@ -29,6 +30,10 @@ with st.sidebar:
     min_score=st.slider("Минимальная оценка",0,100,65)
     equity=st.number_input("Расчётный депозит (USDT)",min_value=1.0,value=1000.0)
     risk_pct=st.number_input("Риск (%)",min_value=0.1,max_value=5.0,value=1.0)
+    partial=st.checkbox("Частичная фиксация TP (40/30/30%)",value=True)
+    breakeven=st.checkbox("Перенос SL после TP1",value=True)
+    trailing=st.checkbox("Трейлинг после TP1",value=False)
+    trail_pct=st.number_input("Трейлинг (%)",min_value=0.1,max_value=20.0,value=1.0)
     visible=st.slider("Chart candles / Свечей на графике",50,500,150)
     overlays=st.multiselect("Индикаторы / Overlays",["Structure","Liquidity","FVG","OB","Plans"],default=["Structure","Liquidity","FVG","OB","Plans"])
     auto=st.checkbox("Автообновление каждые 60 секунд",value=False)
@@ -89,8 +94,15 @@ def analysis_panel():
             with tabs[4]:
                 st.caption("Historical candidates at signal close; not live recommendations.")
                 st.dataframe(frame(plans))
-                st.subheader("Next-open replay: final target or stop")
-                trades=frame(replay_plans(rows,plans))
+                st.subheader("Бэктест: вход на открытии следующей свечи")
+                baseline=replay_plans(rows,plans)
+                managed=replay_partial(rows,plans,breakeven=breakeven,trail=trail_pct/100 if trailing else None)
+                comparison=[]
+                for name,items in [("TP3 / SL",baseline),("Частичные TP",managed)]:
+                    m=performance(items,risk_pct=risk_pct,initial_equity=equity)
+                    comparison.append(dict(mode=name,trades=m["count"],return_pct=100*m["total_return"],drawdown_pct=100*m["max_drawdown"],win_rate=m["win_rate"],profit_factor=m["profit_factor"]))
+                st.dataframe(frame(comparison))
+                trades=frame(managed if partial else baseline)
                 st.dataframe(trades)
                 if not trades.empty:
                     stats=performance(trades.to_dict("records"),risk_pct=risk_pct,initial_equity=equity)
