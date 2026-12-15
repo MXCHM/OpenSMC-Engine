@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 from dataclasses import asdict, is_dataclass
+from opensmc import __version__
+from opensmc.chart import market_chart
 from opensmc.market import fetch_candles
 from opensmc.engine import analyze
 from opensmc.backtest import replay
@@ -8,14 +10,14 @@ from opensmc.setups import generate_setups
 from opensmc.replay_risk import replay_plans
 
 st.set_page_config(page_title="OpenSMC Engine",layout="wide")
-st.title("OpenSMC Engine — v0.2 preview")
+st.title(f"OpenSMC Engine — {__version__}")
 st.caption("Experimental analytics / Экспериментальная аналитика. Not investment advice.")
 durations={"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
 with st.sidebar:
     exchange=st.selectbox("Exchange / Биржа",["binance","kraken","bybit"])
     symbol=st.text_input("Symbol / Пара","BTC/USDT")
-    tf=st.selectbox("Timeframe / Таймфрейм",list(durations))
-    higher=st.selectbox("Higher timeframe / Старший ТФ",[x for x in durations if durations[x]>=durations[tf]],index=0)
+    tf=st.selectbox("Timeframe / Таймфрейм",list(durations),index=1)
+    higher=st.selectbox("Higher timeframe / Старший ТФ",[x for x in durations if durations[x]>=durations[tf]],index=min(1,len([x for x in durations if durations[x]>=durations[tf]])-1))
     sma=st.number_input("HTF SMA",min_value=2,max_value=200,value=50)
     atr=st.number_input("ATR period",min_value=1,max_value=100,value=14)
     displacement=st.number_input("Displacement ATR multiplier",min_value=0.1,max_value=10.0,value=1.5)
@@ -25,12 +27,15 @@ with st.sidebar:
     min_score=st.slider("Replay minimum score",0,100,65)
     equity=st.number_input("Research equity (USDT)",min_value=1.0,value=1000.0)
     risk_pct=st.number_input("Risk (%)",min_value=0.1,max_value=5.0,value=1.0)
+    visible=st.slider("Chart candles / Свечей на графике",50,500,150)
     run=st.button("Analyze / Анализ")
 
 def frame(items):
     return pd.DataFrame([asdict(x) if is_dataclass(x) else x for x in items])
 
+settings=(exchange,symbol,tf,higher,sma,atr,displacement,use_smt,reference,limit)
 if run:
+    st.session_state.pop("analysis_cache",None)
     try:
         with st.spinner("Loading closed candles..."):
             rows=fetch_candles(symbol,tf,int(limit),exchange)
@@ -39,13 +44,22 @@ if run:
             ref=fetch_candles(reference,tf,int(limit),exchange) if use_smt else None
             result=analyze(rows,reference=ref,source_ms=durations[tf],target_ms=durations[higher],
                            sma_period=int(sma),atr_period=int(atr),displacement=float(displacement))
+        st.session_state["analysis_cache"]=(settings,rows,result)
+    except Exception as exc:
+        st.error(str(exc))
+cache=st.session_state.get("analysis_cache")
+if cache and cache[0]==settings:
+    try:
+        _,rows,result=cache
+        plans=generate_setups(rows,result,equity=equity,risk_pct=risk_pct,min_score=min_score)
         df=pd.DataFrame(rows,columns=["timestamp","open","high","low","close","volume"])
         df["timestamp"]=pd.to_datetime(df["timestamp"],unit="ms",utc=True)
         a,b,c=st.columns(3)
         a.metric("Last close",rows[-1][4])
         b.metric("HTF bias",result["htf"][-1]["bias"] or "Insufficient history")
         c.metric("SMT events",len(result["smt"]))
-        st.line_chart(df.set_index("timestamp")["close"])
+        st.caption("Historical overlays / Исторические отметки, не активные ордера")
+        st.plotly_chart(market_chart(df,result,plans,visible),use_container_width=True)
         if result["htf"][-1]["bias"] is None:
             st.warning("Not enough complete higher-timeframe candles for SMA. Choose a shorter period or higher base timeframe.")
         tabs=st.tabs(["Structure","Advanced","SMT / HTF","Replay","Trade plans"])
@@ -58,7 +72,6 @@ if run:
             st.caption("Fixed-horizon illustrative replay; score is a heuristic, not a probability.")
             st.dataframe(frame(replay(rows,result["signals"],min_score=min_score)))
         with tabs[4]:
-            plans=generate_setups(rows,result,equity=equity,risk_pct=risk_pct,min_score=min_score)
             st.caption("Historical candidates at signal close; not live recommendations.")
             st.dataframe(frame(plans))
             st.subheader("Next-open replay: final target or stop")
