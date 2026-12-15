@@ -1,0 +1,24 @@
+name: Preview integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: bash install_mac.sh
+      - run: .venv/bin/python -m pip check
+      - run: .venv/bin/python -m compileall -q opensmc app.py pages
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check browser/popup.js
+      - run: .venv/bin/python -m json.tool browser/manifest.json
