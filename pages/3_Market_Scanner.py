@@ -1,5 +1,8 @@
 import streamlit as st
 import pandas as pd
+import json
+from time import time
+from opensmc.fundamentals import event_filter, explain_setup
 from opensmc.scanner import discover,scan
 
 st.set_page_config(page_title="Market Scanner",layout="wide")
@@ -10,13 +13,27 @@ tf=st.selectbox("Timeframe",["15m","1h","4h","1d"],index=1)
 limit=st.slider("Top markets by quote volume",5,30,20)
 score=st.slider("Minimum score",0,100,60)
 age=st.slider("Maximum signal age (bars)",1,10,3)
+calendar=st.file_uploader("Optional event calendar JSON (UTC epoch milliseconds, impact, title)",type=["json"])
 if st.button("Scan / Сканировать"):
     try:
+        events=json.load(calendar) if calendar is not None else []
+        if not isinstance(events,list):
+            raise ValueError("Expected event list")
+        gate=event_filter(events,int(time()*1000))
+        if calendar is None:
+            st.warning("No event calendar supplied; news risk unknown.")
+        elif gate["blocked"]:
+            st.warning("High-impact event window: candidates suppressed.")
+            st.json(gate["events"])
+            st.stop()
         with st.spinner("Scanning public closed candles..."):
             symbols=discover(exchange,limit)
             result=scan(symbols,tf,exchange,score,age)
         st.write("Markets scanned:",len(symbols))
         st.dataframe(pd.DataFrame(result["candidates"]))
+        for p in result["candidates"]:
+            with st.expander(p["symbol"]+" — "+p["direction"]):
+                st.json(explain_setup(p))
         if not result["candidates"]:
             st.info("No matching setups")
         if result["errors"]:
