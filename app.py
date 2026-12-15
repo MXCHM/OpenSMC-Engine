@@ -28,6 +28,7 @@ with st.sidebar:
     equity=st.number_input("Research equity (USDT)",min_value=1.0,value=1000.0)
     risk_pct=st.number_input("Risk (%)",min_value=0.1,max_value=5.0,value=1.0)
     visible=st.slider("Chart candles / Свечей на графике",50,500,150)
+    overlays=st.multiselect("Индикаторы / Overlays",["Structure","Liquidity","FVG","OB","Plans"],default=["Structure","Liquidity","FVG","OB","Plans"])
     run=st.button("Analyze / Анализ")
 
 def frame(items):
@@ -59,7 +60,14 @@ if cache and cache[0]==settings:
         b.metric("HTF bias",result["htf"][-1]["bias"] or "Insufficient history")
         c.metric("SMT events",len(result["smt"]))
         st.caption("Historical overlays / Исторические отметки, не активные ордера")
-        st.plotly_chart(market_chart(df,result,plans,visible),use_container_width=True)
+        st.plotly_chart(market_chart(df,result,plans,visible,overlays),use_container_width=True)
+        if plans:
+            p=plans[-1]
+            st.subheader(("LONG" if p["direction"]=="bullish" else "SHORT")+" — исторический сетап")
+            st.caption(f"Score: {p['score']:.1f}/100 | {df.timestamp.iloc[p['index']]}")
+            cols=st.columns(5)
+            for col,(label,value) in zip(cols,[("Entry",p["entry"]),("SL",p["stop"])]+[(f"TP{i+1}",v) for i,v in enumerate(p["targets"])]):
+                col.metric(label,f"{value:.6g}")
         if result["htf"][-1]["bias"] is None:
             st.warning("Not enough complete higher-timeframe candles for SMA. Choose a shorter period or higher base timeframe.")
         tabs=st.tabs(["Structure","Advanced","SMT / HTF","Replay","Trade plans"])
