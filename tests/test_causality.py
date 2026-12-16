@@ -1,5 +1,7 @@
 import random
 import unittest
+from opensmc.analytics import enrich_plans
+from opensmc.replay_partial import replay_partial
 from opensmc.engine import analyze
 from opensmc.setups import generate_setups
 
@@ -22,3 +24,6 @@ class CausalityTests(unittest.TestCase):
                 expected=[x for x in full[key] if (x["index"] if isinstance(x,dict) else x.index)<n]
                 self.assertEqual(partial[key],expected,key)
             self.assertEqual(generate_setups(rows[:n],partial,min_score=0),[p for p in plans if p["index"]<n])
+            prefix_plans=generate_setups(rows[:n],partial,min_score=0)
+            self.assertEqual(enrich_plans(rows[:n],prefix_plans),[p for p in enrich_plans(rows,plans) if p["index"]<n])
+            self.assertEqual(replay_partial(rows[:n],prefix_plans),[t for t in replay_partial(rows,plans) if t["exit_index"]<n])
