@@ -1,8 +1,13 @@
 from math import isfinite
 
 def replay_partial(rows, plans, hold=30, fee=.001, slippage=.0005,
-                   weights=(.4,.3,.3), breakeven=True, trail=None):
-    """Single position; stop first on ambiguous bars; stop changes apply next bar."""
+                   weights=(.4,.3,.3), breakeven=True, trail=None, *,
+                   close_on_end=False):
+    """Single position; stop first on ambiguous bars; stop changes apply next bar.
+
+    By default, omit positions without a completed outcome. Finite backtests can
+    opt in to closing any remainder at the last available close instead.
+    """
     if hold<1 or not 0<=fee<1 or not 0<=slippage<1 or len(weights)!=3 or any(w<=0 for w in weights) or abs(sum(weights)-1)>1e-9 or (trail is not None and not 0<trail<1):
         raise ValueError("Invalid replay settings")
     out=[]
@@ -53,8 +58,9 @@ def replay_partial(rows, plans, hold=30, fee=.001, slippage=.0005,
             if hit and trail is not None:
                 candidate=extreme*(1-sign*trail)
                 stop=max(stop,candidate) if sign==1 else min(stop,candidate)
-            if j==i+hold-1:
-                net+=close_part(c,remaining,j,"TIME")
+            timed_out=j==i+hold-1
+            if timed_out or (close_on_end and j==len(rows)-1):
+                net+=close_part(c,remaining,j,"TIME" if timed_out else "END_OF_TEST")
                 remaining=0
         if remaining>1e-9:
             break
