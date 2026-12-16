@@ -2,6 +2,11 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime, date, timedelta, timezone
 from opensmc.archive import download_history, load_history
+from opensmc.engine import analyze
+from opensmc.setups import generate_setups
+from opensmc.replay_partial import replay_partial
+from opensmc.probability import estimate_outcome, label_trades
+from opensmc.regimes import market_context
 from opensmc.walkforward import walkforward
 
 st.set_page_config(page_title="Research Lab",layout="wide")
@@ -21,7 +26,8 @@ test=st.number_input("Тестовое окно (свечи)",min_value=30,max_v
 risk=st.number_input("Риск (%)",min_value=.1,max_value=5.,value=1.)
 download=st.button("Загрузить историю")
 run=st.button("Тестировать локальную историю")
-if download or run:
+study=st.button("Статистика сигналов и рыночный режим")
+if download or run or study:
     try:
         if start>=end:
             raise ValueError("Начало должно предшествовать концу")
@@ -34,6 +40,21 @@ if download or run:
             st.metric("Разрывы истории",gaps)
             if rows[0][0]>ms(start)+step or rows[-1][0]+step<ms(end):
                 st.warning("Архив не покрывает весь запрошенный период.")
+        if study:
+            sample=rows[-5000:]
+            if not sample or any(b[0]-a[0]!=step for a,b in zip(sample,sample[1:])):
+                raise ValueError("Нужна непрерывная история")
+            with st.spinner("Расчёт статистики..."):
+                result=analyze(sample,source_ms=step,target_ms=max(step,14400000),sma_period=20)
+                plans=generate_setups(sample,result,min_score=50)
+                history=label_trades(plans,replay_partial(sample,plans))
+                contexts=market_context(sample)
+                if contexts:
+                    st.write("Последний рыночный режим",contexts[-1])
+                if plans:
+                    st.write("Последний исторический сетап",estimate_outcome(plans[-1],history))
+                st.caption("Частота положительных сделок по направлению и диапазону Score; минимум 30 завершённых сделок. Интервал Wilson ориентировочный, зависимость сделок не учтена. Последние 5000 свечей.")
+                st.dataframe(pd.DataFrame([dict(index=p["index"],direction=p["direction"],score=p["score"],**estimate_outcome(p,history)) for p in plans]))
         if run:
             with st.spinner("Walk-forward тестирование..."):
                 results=walkforward(rows,step,train=int(train),test=int(test),risk_pct=risk)
