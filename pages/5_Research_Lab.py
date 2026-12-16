@@ -59,6 +59,11 @@ if download or run or study:
             with st.spinner("Walk-forward тестирование..."):
                 results=walkforward(rows,step,train=int(train),test=int(test),risk_pct=risk)
             if results:
+                st.caption(
+                    "Позиции переходят между окнами. Сделка учитывается в окне её сигнала, "
+                    "даже если закрылась позже. Остаток позиции закрывается по последней "
+                    "цене закрытия последнего полного окна с учётом издержек."
+                )
                 st.dataframe(pd.DataFrame(results))
             else:
                 st.warning("Недостаточно свечей для одного полного окна.")
