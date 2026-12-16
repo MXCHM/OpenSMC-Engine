@@ -1,6 +1,7 @@
 """Public spot universe and historical setup scanner."""
 from math import isfinite
 from time import time
+from .analytics import enrich_plans
 from .correlation import return_correlation
 from .market import fetch_candles
 from .engine import analyze
@@ -35,6 +36,7 @@ def scan(symbols, timeframe="1h", exchange="binance", min_score=60, max_age_bars
                 raise ValueError('Stale or future candle data')
             result=analyze(rows,source_ms=source,target_ms=target,sma_period=20)
             plans=generate_setups(rows,result,min_score=min_score)
+            plans=enrich_plans(rows,plans)
             recent=[p for p in plans if len(rows)-1-p["index"]<max_age_bars]
             if recent:
                 p=recent[-1]
