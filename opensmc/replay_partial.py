@@ -1,3 +1,5 @@
+from math import isfinite
+
 def replay_partial(rows, plans, hold=30, fee=.001, slippage=.0005,
                    weights=(.4,.3,.3), breakeven=True, trail=None):
     """Single position; stop first on ambiguous bars; stop changes apply next bar."""
@@ -14,9 +16,11 @@ def replay_partial(rows, plans, hold=30, fee=.001, slippage=.0005,
         sign=1 if p["direction"]=="bullish" else -1
         stop=p["stop"]
         targets=p["targets"]
+        if len(targets)!=3 or any(not isfinite(x) or x<=0 for x in [stop,*targets]) or any(sign*(b-a)<=0 for a,b in zip(targets,targets[1:])):
+            raise ValueError("Invalid stop or target sequence")
         opening=rows[i][1]
         entry=opening*(1+sign*slippage)
-        if len(targets)!=3 or sign*(opening-stop)<=0 or sign*(entry-stop)<=0 or sign*(targets[0]-entry)<=0:
+        if len(targets)!=3 or sign*(opening-stop)<=0 or sign*(entry-stop)<=0 or sign*(targets[0]-opening)<=0 or sign*(targets[0]-entry)<=0:
             continue
         risk=(sign*(entry-stop*(1-sign*slippage))+fee*(entry+stop*(1-sign*slippage)))/entry
         remaining=1.
