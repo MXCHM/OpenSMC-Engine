@@ -2,6 +2,9 @@ import streamlit as st
 import pandas as pd
 from dataclasses import asdict, is_dataclass
 from opensmc import __version__
+from opensmc.analytics import enrich_plans, factor_statistics
+from opensmc.fundamentals import explain_setup
+from opensmc.regimes import market_context
 from opensmc.performance import performance
 from opensmc.plan_status import plan_status
 from opensmc.chart import market_chart
@@ -63,6 +66,10 @@ def analysis_panel():
         try:
             _,rows,result=cache
             plans=generate_setups(rows,result,equity=equity,risk_pct=risk_pct,min_score=min_score)
+            plans=enrich_plans(rows,plans,breakeven=breakeven,trail=trail_pct/100 if trailing else None)
+            context=market_context(rows)
+            if context:
+                st.write("Рыночный контекст:",context[-1])
             df=pd.DataFrame(rows,columns=["timestamp","open","high","low","close","volume"])
             df["timestamp"]=pd.to_datetime(df["timestamp"],unit="ms",utc=True)
             a,b,c=st.columns(3)
@@ -77,6 +84,11 @@ def analysis_panel():
                 status=plan_status(rows,p)
                 st.write("Статус:", {"WAITING":"Ожидает следующей свечи","OPEN":"Условно открыт","STOPPED":"Стоп достигнут","COMPLETED":"Все цели достигнуты","SKIPPED":"Вход пропущен"}[status["status"]], f" | TP: {status['targets_hit']}/3")
                 st.caption(f"Score: {p['score']:.1f}/100 | {df.timestamp.iloc[p['index']]}")
+                e=p["empirical"]
+                st.write("Историческая частота (модель частичных TP):",f"{e['frequency']:.1%}" if e["frequency"] is not None else "Недостаточно данных",f"| Сделок: {e['samples']}")
+                with st.expander("Факторы сигнала и статистический интервал"):
+                    st.json(explain_setup(p))
+                    st.json(e)
                 cols=st.columns(5)
                 for col,(label,value) in zip(cols,[("Entry",p["entry"]),("SL",p["stop"])]+[(f"TP{i+1}",v) for i,v in enumerate(p["targets"])]):
                     col.metric(label,f"{value:.6g}")
@@ -102,6 +114,8 @@ def analysis_panel():
                     m=performance(items,risk_pct=risk_pct,initial_equity=equity)
                     comparison.append(dict(mode=name,trades=m["count"],return_pct=100*m["total_return"],drawdown_pct=100*m["max_drawdown"],win_rate=m["win_rate"],profit_factor=m["profit_factor"]))
                 st.dataframe(frame(comparison))
+                with st.expander("Статистика факторов SMC (описательная)"):
+                    st.dataframe(frame(factor_statistics(plans,managed)))
                 trades=frame(managed if partial else baseline)
                 st.dataframe(trades)
                 if not trades.empty:
